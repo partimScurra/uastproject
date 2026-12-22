@@ -6,16 +6,19 @@
   const code = urlParams.get('code');
   const state = urlParams.get('state');
 
-  if (window.opener && code && state) {
-    // Отправляем данные в родительское окно Owlbear Rodeo
+  console.log('callback.html: opener =', window.opener); // проверка
+
+  if (window.opener) {
     window.opener.postMessage(
-      { type: 'lss-oauth-callback', code, state },
-      'https://owlbear.rodeo' // точный origin Owlbear Rodeo
+      { type: 'lss-oauth-callback', code: code, state: state },
+      '*'
     );
+  } else {
+    console.error('window.opener is null — сообщение не отправлено');
   }
 
-  // Закрываем popup
-  window.close();
+  // Закрываем окно с задержкой, чтобы postMessage успел доставиться
+  setTimeout(() => window.close(), 200);
 </script>
 </body>
 </html>
