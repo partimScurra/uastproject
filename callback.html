@@ -33,6 +33,20 @@
       if (!event.data || event.data.type !== 'lss-refresh-token') return;
 
       const refreshToken = event.data.refreshToken;
+      // Диагностика: что именно пришло
+      console.log('refreshToken:', refreshToken, 'length:', refreshToken?.length);
+      console.log('typeof:', typeof refreshToken);
+      console.log('matches regex:', /^[0-9a-f]{24}\.[A-Za-z0-9_-]{43}$/.test(refreshToken));
+      
+      if (!refreshToken || !/^[0-9a-f]{24}\.[A-Za-z0-9_-]{43}$/.test(refreshToken)) {
+        sendToOpener({
+          type: 'lss-token-error',
+          status: 0,
+          body: 'Invalid refresh_token format. Got: ' + String(refreshToken)
+        });
+        showError('Неверный формат refresh_token: ' + String(refreshToken));
+        return;
+      }
       if (!refreshToken) {
         sendToOpener({ type: 'lss-token-error', status: 0, body: 'No refresh token' });
         showError('Не получен refresh_token');
