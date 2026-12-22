@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html>
+<body>
+<script>
+  // Извлекаем код из URL
+  const urlParams = new URLSearchParams(window.location.search);
+  const code = urlParams.get('code');
+  const state = urlParams.get('state');
+
+  // Отправляем код обратно в MacroHero (родительское окно)
+  if (window.opener) {
+    window.opener.postMessage(
+      { type: 'lss-oauth-callback', code: code, state: state },
+      '*' // В продакшене лучше указать точный origin MacroHero
+    );
+  }
+
+  // Закрываем popup, чтобы не мешал
+  window.close();
+</script>
+</body>
+</html>
