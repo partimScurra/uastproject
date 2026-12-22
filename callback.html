@@ -2,20 +2,19 @@
 <html>
 <body>
 <script>
-  // Извлекаем код из URL
   const urlParams = new URLSearchParams(window.location.search);
   const code = urlParams.get('code');
   const state = urlParams.get('state');
 
-  // Отправляем код обратно в MacroHero (родительское окно)
-  if (window.opener) {
+  if (window.opener && code && state) {
+    // Отправляем данные в родительское окно Owlbear Rodeo
     window.opener.postMessage(
-      { type: 'lss-oauth-callback', code: code, state: state },
-      '*' // В продакшене лучше указать точный origin MacroHero
+      { type: 'lss-oauth-callback', code, state },
+      'https://owlbear.rodeo' // точный origin Owlbear Rodeo
     );
   }
 
-  // Закрываем popup, чтобы не мешал
+  // Закрываем popup
   window.close();
 </script>
 </body>
