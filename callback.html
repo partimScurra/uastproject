@@ -32,9 +32,9 @@
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: new URLSearchParams({
             grant_type: 'authorization_code',
-            client_id: 'ВАШ_CLIENT_ID',
+            client_id: 'app-54c076edc40280f0eb7b24aa',
             code: code,
-            redirect_uri: 'ВАШ_REDIRECT_URI', // точно как в authorize-запросе
+            redirect_uri: 'https://partimscurra.github.io/uastproject/callback.html', // точно как в authorize-запросе
             code_verifier: codeVerifier
           })
         });
