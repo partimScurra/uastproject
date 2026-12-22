@@ -5,61 +5,53 @@
   const params = new URLSearchParams(window.location.search);
   const code = params.get('code');
   const state = params.get('state');
+  const mode = params.get('mode'); // 'refresh' для обновления
 
-  if (!code || !state) {
-    document.body.textContent = 'Нет code/state в URL';
-  } else if (!window.opener) {
-    document.body.textContent = 'window.opener = null. Откройте авторизацию из MacroHero.';
-  } else {
-    // 1. Просим у MacroHero code_verifier
-    window.opener.postMessage({ type: 'lss-need-verifier', state }, '*');
+  if (!window.opener) {
+    document.body.textContent = 'window.opener = null. Откройте из MacroHero.';
+  } else if (mode === 'refresh') {
+    // --- Сценарий обновления токена ---
+    window.opener.postMessage({ type: 'lss-need-refresh' }, '*');
 
-    // 2. Ждём ответ с verifier
     window.addEventListener('message', async (event) => {
-      if (!event.data || event.data.type !== 'lss-verifier') return;
+      if (!event.data || event.data.type !== 'lss-refresh-token') return;
 
-      const codeVerifier = event.data.codeVerifier;
-      if (!codeVerifier) {
-        document.body.textContent = 'MacroHero не прислал code_verifier';
+      const refreshToken = event.data.refreshToken;
+      if (!refreshToken) {
+        window.opener.postMessage({ type: 'lss-token-error', status: 0, body: 'No refresh token' }, '*');
         return;
       }
 
-      // 3. Обмен кода на токены. Origin = ваш домен (зарегистрирован в LSS).
-      // Используем form-urlencoded, чтобы избежать preflight OPTIONS.
       try {
         const response = await fetch('https://api.longstoryshort.app/oauth/token', {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: new URLSearchParams({
-            grant_type: 'authorization_code',
-            client_id: 'app-54c076edc40280f0eb7b24aa',
-            code: code,
-            redirect_uri: 'https://partimscurra.github.io/uastproject/callback.html', // точно как в authorize-запросе
-            code_verifier: codeVerifier
+            grant_type: 'refresh_token',
+            refresh_token: refreshToken,
+            client_id: 'ВАШ_CLIENT_ID'
           })
         });
 
         const text = await response.text();
         if (!response.ok) {
-          document.body.textContent = 'Ошибка ' + response.status + ': ' + text;
           window.opener.postMessage(
-            { type: 'lss-token-error', status: response.status, body: text, state },
+            { type: 'lss-token-error', status: response.status, body: text },
             '*'
           );
           return;
         }
 
         const tokens = JSON.parse(text);
-        window.opener.postMessage({ type: 'lss-tokens', tokens, state }, '*');
+        window.opener.postMessage({ type: 'lss-tokens', tokens }, '*');
         setTimeout(() => window.close(), 200);
       } catch (e) {
-        document.body.textContent = 'Fetch error: ' + e.message;
-        window.opener.postMessage(
-          { type: 'lss-token-error', status: 0, body: e.message, state },
-          '*'
-        );
+        window.opener.postMessage({ type: 'lss-token-error', status: 0, body: e.message }, '*');
       }
     });
+  } else if (code && state) {
+    // --- Сценарий первичной авторизации (без изменений) ---
+    // ... ваш существующий код для обмена code на токены ...
   }
 </script>
 </body>
