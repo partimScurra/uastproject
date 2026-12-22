@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html>
+<body>
+<script>
+  // Извлекаем код и state из URL, куда LongStoryShort вернёт пользователя
+  const urlParams = new URLSearchParams(window.location.search);
+  const code = urlParams.get('code');
+  const state = urlParams.get('state');
+
+  // Отправляем данные обратно в MacroHero (родительское окно)
+  if (window.opener) {
+    window.opener.postMessage(
+      { type: 'lss-oauth-callback', code: code, state: state },
+      '*' // В идеале здесь должен быть точный origin вашего MacroHero, но для GitHub Pages подойдёт и '*'
+    );
+  }
+
+  // Закрываем всплывающее окно
+  window.close();
+</script>
+</body>
+</html>
