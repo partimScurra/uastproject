@@ -183,7 +183,7 @@
   });
 } else if (!window.opener) {
   document.body.textContent = 'window.opener = null. Откройте авторизацию из MacroHero.';
-}  (mode === 'refresh') {
+} else if (mode === 'refresh') {
     // --- Режим обновления токена ---
     sendToOpener({ type: 'lss-need-refresh' });
 
