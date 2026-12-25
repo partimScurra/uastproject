@@ -5,274 +5,41 @@
   const params = new URLSearchParams(window.location.search);
   const code = params.get('code');
   const state = params.get('state');
-  const mode = params.get('mode');
+  const mode = params.get('mode'); // 'refresh' для обновления токена
 
+  // Замените на ваши реальные значения
   const CLIENT_ID = 'app-54c076edc40280f0eb7b24aa';
-  const REDIRECT_URI = 'https://partimscurra.github.io/uastproject/callback.html';
-  const API_BASE = 'https://api.longstoryshort.app';
+  const REDIRECT_URI = 'https://partimscurra.github.io/uastproject/callback.html'; // должен точно совпадать с зарегистрированным
 
-  // Определяем окно-хост: либо родитель iframe, либо opener popup
-  const hostWindow =
-    (window.parent && window.parent !== window) ? window.parent : window.opener;
-
-  function sendToHost(message) {
-    if (hostWindow) {
-      hostWindow.postMessage(message, '*');
+  function sendToOpener(message) {
+    if (window.opener) {
+      window.opener.postMessage(message, '*');
     }
-  }
-
-  function isFromHost(event) {
-    if (!event || !event.source) return false;
-    if (hostWindow && event.source === hostWindow) return true;
-    return false;
   }
 
   function showError(text) {
     document.body.textContent = text;
-    console.error(text);
   }
 
-  // =========================================================
-  // 1. Прокси-режимы для обхода CORS Character API
-  // =========================================================
-  if (mode && mode.startsWith('proxy-')) {
-    sendToHost({ type: 'lss-need-auth-for-proxy', purpose: mode });
-
-    window.addEventListener('message', async (event) => {
-      if (!isFromHost(event)) return;
-      if (!event.data || event.data.type !== 'lss-auth-for-proxy') return;
-
-      const {
-        accessToken,
-        roomId,
-        characterId,
-        action,
-        requestId
-      } = event.data;
-
-      if (!accessToken || !roomId) {
-        sendToHost({
-          type: 'lss-proxy-error',
-          purpose: mode,
-          error: 'Нет accessToken или roomId'
-        });
-        return;
-      }
-
-      const authHeaders = {
-        'Authorization': `Bearer ${accessToken}`
-      };
-
-      try {
-        // --- Список персонажей ---
-        if (mode === 'proxy-characters') {
-          const response = await fetch(
-            `${API_BASE}/character-api/v1/rooms/${roomId}/characters`,
-            { headers: authHeaders }
-          );
-
-          const text = await response.text();
-          let data;
-          try { data = JSON.parse(text); } catch { data = text; }
-
-          if (!response.ok) {
-            sendToHost({
-              type: 'lss-proxy-error',
-              purpose: mode,
-              status: response.status,
-              error: data
-            });
-            return;
-          }
-
-          sendToHost({
-            type: 'lss-characters-result',
-            data
-          });
-          return;
-        }
-
-        // --- Снимок одного персонажа ---
-        if (mode === 'proxy-character') {
-          if (!characterId) {
-            sendToHost({
-              type: 'lss-proxy-error',
-              purpose: mode,
-              error: 'Не передан characterId'
-            });
-            return;
-          }
-
-          const response = await fetch(
-            `${API_BASE}/character-api/v1/rooms/${roomId}/characters/${characterId}`,
-            { headers: authHeaders }
-          );
-
-          const text = await response.text();
-          let data;
-          try { data = JSON.parse(text); } catch { data = text; }
-
-          if (!response.ok) {
-            sendToHost({
-              type: 'lss-proxy-error',
-              purpose: mode,
-              status: response.status,
-              error: data
-            });
-            return;
-          }
-
-          sendToHost({
-            type: 'lss-character-result',
-            data
-          });
-          return;
-        }
-
-        // --- Отправка команды ---
-        if (mode === 'proxy-command') {
-          if (!characterId || !action) {
-            sendToHost({
-              type: 'lss-proxy-error',
-              purpose: mode,
-              error: 'Не передан characterId или action'
-            });
-            return;
-          }
-
-          const response = await fetch(
-            `${API_BASE}/character-api/v1/rooms/${roomId}/characters/${characterId}/commands`,
-            {
-              method: 'POST',
-              headers: {
-                ...authHeaders,
-                'Content-Type': 'application/json'
-              },
-              body: JSON.stringify({
-                requestId: requestId || crypto.randomUUID(),
-                action
-              })
-            }
-          );
-
-          const text = await response.text();
-          let data;
-          try { data = JSON.parse(text); } catch { data = text; }
-
-          if (!response.ok) {
-            sendToHost({
-              type: 'lss-proxy-error',
-              purpose: mode,
-              status: response.status,
-              error: data
-            });
-            return;
-          }
-
-          sendToHost({
-            type: 'lss-command-result',
-            data
-          });
-          return;
-        }
-
-        // --- SSE-поток событий ---
-        if (mode === 'proxy-events') {
-          const controller = new AbortController();
-          window.__lssProxyAbort = controller;
-
-          const response = await fetch(
-            `${API_BASE}/character-api/v1/rooms/${roomId}/events`,
-            {
-              headers: {
-                ...authHeaders,
-                'Accept': 'text/event-stream'
-              },
-              signal: controller.signal
-            }
-          );
-
-          if (!response.ok) {
-            sendToHost({
-              type: 'lss-proxy-error',
-              purpose: mode,
-              status: response.status,
-              error: await response.text()
-            });
-            return;
-          }
-
-          const reader = response.body.getReader();
-          const decoder = new TextDecoder();
-          let buffer = '';
-
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-
-            buffer += decoder.decode(value, { stream: true });
-
-            const parts = buffer.split('\n\n');
-            buffer = parts.pop() || '';
-
-            for (const part of parts) {
-              const lines = part.split('\n');
-              let eventType = 'message';
-              let data = '';
-
-              for (const line of lines) {
-                if (line.startsWith('event:')) eventType = line.slice(6).trim();
-                if (line.startsWith('data:')) data += line.slice(5).trim();
-              }
-
-              if (!data) continue;
-
-              let payload;
-              try {
-                payload = JSON.parse(data);
-              } catch {
-                payload = data;
-              }
-
-              sendToHost({
-                type: 'lss-sse-event',
-                eventType,
-                payload
-              });
-            }
-          }
-
-          sendToHost({ type: 'lss-sse-closed' });
-          return;
-        }
-      } catch (err) {
-        sendToHost({
-          type: 'lss-proxy-error',
-          purpose: mode,
-          error: err.message || String(err)
-        });
-      }
-    });
-
-    return;
-  }
-
-  // =========================================================
-  // 2. OAuth: обновление токена и первичная авторизация
-  // =========================================================
-  if (!hostWindow) {
-    showError('Нет window.opener/window.parent. Откройте из MacroHero.');
+  if (!window.opener) {
+    showError('window.opener = null. Откройте авторизацию из MacroHero.');
   } else if (mode === 'refresh') {
-    sendToHost({ type: 'lss-need-refresh' });
+    // --- Режим обновления токена ---
+    sendToOpener({ type: 'lss-need-refresh' });
 
     window.addEventListener('message', async (event) => {
-      if (!isFromHost(event)) return;
+      // Принимаем сообщения только от открывшего нас окна
+      if (event.source !== window.opener) return;
       if (!event.data || event.data.type !== 'lss-refresh-token') return;
 
       const refreshToken = event.data.refreshToken;
-
+      // Диагностика: что именно пришло
+      console.log('refreshToken:', refreshToken, 'length:', refreshToken?.length);
+      console.log('typeof:', typeof refreshToken);
+      console.log('matches regex:', /^[0-9a-f]{24}\.[A-Za-z0-9_-]{43}$/.test(refreshToken));
+      
       if (!refreshToken || !/^[0-9a-f]{24}\.[A-Za-z0-9_-]{43}$/.test(refreshToken)) {
-        sendToHost({
+        sendToOpener({
           type: 'lss-token-error',
           status: 0,
           body: 'Invalid refresh_token format. Got: ' + String(refreshToken)
@@ -280,88 +47,87 @@
         showError('Неверный формат refresh_token: ' + String(refreshToken));
         return;
       }
+      if (!refreshToken) {
+        sendToOpener({ type: 'lss-token-error', status: 0, body: 'No refresh token' });
+        showError('Не получен refresh_token');
+        return;
+      }
 
+      // Обязательный уникальный UUID для каждого обновления
       const refreshId = crypto.randomUUID();
 
       try {
-        const response = await fetch(`${API_BASE}/oauth/token`, {
+        const response = await fetch('https://api.longstoryshort.app/oauth/token', {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: new URLSearchParams({
             grant_type: 'refresh_token',
             refresh_token: refreshToken,
             refresh_id: refreshId,
-            client_id: 'app-54c076edc40280f0eb7b24aa'
+            client_id: CLIENT_ID
           })
         });
 
         const text = await response.text();
-
         if (!response.ok) {
-          sendToHost({ type: 'lss-token-error', status: response.status, body: text });
+          sendToOpener({ type: 'lss-token-error', status: response.status, body: text });
           showError('Ошибка ' + response.status + ': ' + text);
           return;
         }
 
         const tokens = JSON.parse(text);
-        sendToHost({ type: 'lss-tokens', tokens });
+        sendToOpener({ type: 'lss-tokens', tokens });
         setTimeout(() => window.close(), 200);
       } catch (e) {
-        sendToHost({ type: 'lss-token-error', status: 0, body: e.message });
+        sendToOpener({ type: 'lss-token-error', status: 0, body: e.message });
         showError('Fetch error: ' + e.message);
       }
     });
   } else if (code && state) {
-    sendToHost({ type: 'lss-need-verifier', state });
+    // --- Режим первичной авторизации ---
+    sendToOpener({ type: 'lss-need-verifier', state });
 
     window.addEventListener('message', async (event) => {
-      if (!isFromHost(event)) return;
+      if (event.source !== window.opener) return;
       if (!event.data || event.data.type !== 'lss-verifier') return;
 
       const codeVerifier = event.data.codeVerifier;
-
       if (!codeVerifier) {
-        sendToHost({ type: 'lss-token-error', status: 0, body: 'No code_verifier', state });
+        sendToOpener({ type: 'lss-token-error', status: 0, body: 'No code_verifier', state });
         showError('Не получен code_verifier');
         return;
       }
 
       try {
-        const response = await fetch(`${API_BASE}/oauth/token`, {
+        const response = await fetch('https://api.longstoryshort.app/oauth/token', {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: new URLSearchParams({
             grant_type: 'authorization_code',
-            client_id: 'app-54c076edc40280f0eb7b24aa',
-            code,
-            redirect_uri: 'https://partimscurra.github.io/uastproject/callback.html',
+            client_id: CLIENT_ID,
+            code: code,
+            redirect_uri: REDIRECT_URI,
             code_verifier: codeVerifier
           })
         });
 
         const text = await response.text();
-
         if (!response.ok) {
-          sendToHost({
-            type: 'lss-token-error',
-            status: response.status,
-            body: text,
-            state
-          });
+          sendToOpener({ type: 'lss-token-error', status: response.status, body: text, state });
           showError('Ошибка ' + response.status + ': ' + text);
           return;
         }
 
         const tokens = JSON.parse(text);
-        sendToHost({ type: 'lss-tokens', tokens, state });
+        sendToOpener({ type: 'lss-tokens', tokens, state });
         setTimeout(() => window.close(), 200);
       } catch (e) {
-        sendToHost({ type: 'lss-token-error', status: 0, body: e.message, state });
+        sendToOpener({ type: 'lss-token-error', status: 0, body: e.message, state });
         showError('Fetch error: ' + e.message);
       }
     });
   } else {
-    showError('Нет code/state в URL и не указан режим');
+    showError('Нет code/state в URL и не указан режим refresh');
   }
 </script>
 </body>
