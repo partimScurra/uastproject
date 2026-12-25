@@ -21,6 +21,29 @@
     document.body.textContent = text;
   }
 
+  if (mode === 'proxy-characters') {
+  // Запрашиваем у MacroHero токен и roomId
+  window.parent.postMessage({ type: 'lss-need-auth-for-proxy' }, '*');
+
+  window.addEventListener('message', async (event) => {
+    if (event.data?.type !== 'lss-auth-for-proxy') return;
+
+    const { accessToken, roomId } = event.data;
+    if (!accessToken || !roomId) return;
+
+    try {
+      const response = await fetch(
+        `https://api.longstoryshort.app/character-api/v1/rooms/${roomId}/characters`,
+        { headers: { 'Authorization': `Bearer ${accessToken}` } }
+      );
+      const data = await response.json();
+      window.parent.postMessage({ type: 'lss-characters-result', data }, '*');
+    } catch (e) {
+      window.parent.postMessage({ type: 'lss-characters-error', error: e.message }, '*');
+    }
+  });
+}
+  
   if (!window.opener) {
     showError('window.opener = null. Откройте авторизацию из MacroHero.');
   } else if (mode === 'refresh') {
