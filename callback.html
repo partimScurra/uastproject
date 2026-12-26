@@ -11,11 +11,8 @@
   const CLIENT_ID = 'app-54c076edc40280f0eb7b24aa';
   const REDIRECT_URI = 'https://partimscurra.github.io/uastproject/callback.html'; // должен точно совпадать с зарегистрированным
 
-  function sendToOpener(message) {
-    if (window.opener) {
-      window.opener.postMessage(message, '*');
-    }
-  }
+  const target = window.opener || window.parent;
+  function sendToTarget(msg) { target.postMessage(msg, '*'); }
 
   function showError(text) {
     document.body.textContent = text;
@@ -185,7 +182,7 @@
   document.body.textContent = 'window.opener = null. Откройте авторизацию из MacroHero.';
 } else if (mode === 'refresh') {
     // --- Режим обновления токена ---
-    sendToOpener({ type: 'lss-need-refresh' });
+    sendToTarget({ type: 'lss-need-refresh' });
 
     window.addEventListener('message', async (event) => {
       // Принимаем сообщения только от открывшего нас окна
@@ -199,7 +196,7 @@
       console.log('matches regex:', /^[0-9a-f]{24}\.[A-Za-z0-9_-]{43}$/.test(refreshToken));
       
       if (!refreshToken || !/^[0-9a-f]{24}\.[A-Za-z0-9_-]{43}$/.test(refreshToken)) {
-        sendToOpener({
+        sendToTarget({
           type: 'lss-token-error',
           status: 0,
           body: 'Invalid refresh_token format. Got: ' + String(refreshToken)
@@ -208,7 +205,7 @@
         return;
       }
       if (!refreshToken) {
-        sendToOpener({ type: 'lss-token-error', status: 0, body: 'No refresh token' });
+        sendToTarget({ type: 'lss-token-error', status: 0, body: 'No refresh token' });
         showError('Не получен refresh_token');
         return;
       }
@@ -230,22 +227,22 @@
 
         const text = await response.text();
         if (!response.ok) {
-          sendToOpener({ type: 'lss-token-error', status: response.status, body: text });
+          sendToTarget({ type: 'lss-token-error', status: response.status, body: text });
           showError('Ошибка ' + response.status + ': ' + text);
           return;
         }
 
         const tokens = JSON.parse(text);
-        sendToOpener({ type: 'lss-tokens', tokens });
+        sendToTarget({ type: 'lss-tokens', tokens });
         setTimeout(() => window.close(), 200);
       } catch (e) {
-        sendToOpener({ type: 'lss-token-error', status: 0, body: e.message });
+        sendToTarget({ type: 'lss-token-error', status: 0, body: e.message });
         showError('Fetch error: ' + e.message);
       }
     });
   } else if (code && state) {
     // --- Режим первичной авторизации ---
-    sendToOpener({ type: 'lss-need-verifier', state });
+    sendToTarget({ type: 'lss-need-verifier', state });
 
     window.addEventListener('message', async (event) => {
       if (event.source !== window.opener) return;
@@ -253,7 +250,7 @@
 
       const codeVerifier = event.data.codeVerifier;
       if (!codeVerifier) {
-        sendToOpener({ type: 'lss-token-error', status: 0, body: 'No code_verifier', state });
+        sendToTarget({ type: 'lss-token-error', status: 0, body: 'No code_verifier', state });
         showError('Не получен code_verifier');
         return;
       }
@@ -273,16 +270,16 @@
 
         const text = await response.text();
         if (!response.ok) {
-          sendToOpener({ type: 'lss-token-error', status: response.status, body: text, state });
+          sendToTarget({ type: 'lss-token-error', status: response.status, body: text, state });
           showError('Ошибка ' + response.status + ': ' + text);
           return;
         }
 
         const tokens = JSON.parse(text);
-        sendToOpener({ type: 'lss-tokens', tokens, state });
+        sendToTarget({ type: 'lss-tokens', tokens, state });
         setTimeout(() => window.close(), 200);
       } catch (e) {
-        sendToOpener({ type: 'lss-token-error', status: 0, body: e.message, state });
+        sendToTarget({ type: 'lss-token-error', status: 0, body: e.message, state });
         showError('Fetch error: ' + e.message);
       }
     });
