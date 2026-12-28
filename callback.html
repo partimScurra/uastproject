@@ -178,8 +178,6 @@
       );
     }
   });
-} else if (!window.opener) {
-  document.body.textContent = 'window.opener = null. Откройте авторизацию из MacroHero.';
 } else if (mode === 'refresh') {
   console.log('refresh mode, target =', window.opener || window.parent);
   const target = window.opener || window.parent;
@@ -221,6 +219,8 @@
       sendToTarget({ type: 'lss-token-error', status: 0, body: e.message });
     }
   });
+} else if (!window.opener) {
+  document.body.textContent = 'window.opener = null. Откройте авторизацию из MacroHero.';
 } else if (code && state) {
     // --- Режим первичной авторизации ---
     sendToTarget({ type: 'lss-need-verifier', state });
